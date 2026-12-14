@@ -5,7 +5,7 @@ Only Property Management requires an account.
 
 ## Configuration
 
-- Copy `.env.example` to `.env` for Certbot. Set the email and the domain that points to this host.
+- Copy `.env.example` to `.env` for Certbot. Set the email and the bare domain (for example, `achipapakon.com`). Point both the bare domain and its `www` alias to this host. Allow inbound HTTP and HTTPS.
 - Copy `.env.docker.server.example` to `.env.docker.server` for MySQL. Use a separate application user and a distinct root password.
 - Copy `server/.env.example` to `server/.env`. Use the application credentials, `MYSQL_HOST=mysql`, `MYSQL_PORT=3306`, `PORT=3000` and `WS_PORT=3001`. Set a random JWT secret, the weather API key, the transit service URL and the allowed HTTPS origin.
 - Copy each app's `.env.example` to `.env` and set its public routes and URLs before building. Vite embeds client settings in public assets. Keep credentials and private keys out of these files.
@@ -27,13 +27,14 @@ server {
 }
 ```
 
-3. Run `docker compose up -d --build backend frontend`, then `docker compose run --rm certbot` to request the certificate.
-4. Copy `nginx.conf.template` to `nginx.conf`, replacing every `{DOMAIN}` with the certificate's domain. Run `docker compose up -d --no-deps --force-recreate frontend` and verify HTTPS.
+3. Run `docker compose up -d --build backend frontend`, then `docker compose run --rm certbot` to request one certificate covering both hostnames.
+4. Copy `nginx.conf.template` to `nginx.conf`, replacing every `{DOMAIN}` with the bare domain. Run `docker compose up -d --no-deps --force-recreate frontend`. Verify HTTPS and check that `www` redirects to the bare domain with the same path and query.
 
 ## Updates
 
 - Rebuild the app with `docker compose up -d --build --no-deps backend frontend`. This leaves MySQL running.
-- For certificate renewal, run `docker compose run --rm certbot` and then `docker compose exec frontend nginx -s reload`.
+- Test certificate renewal with `docker compose run --rm certbot renew --dry-run`. Leave the HTTP challenge location accessible on port 80 for both hostnames.
+- For scheduled renewal, run `docker compose run --rm -T certbot renew --quiet && docker compose exec -T frontend nginx -t && docker compose exec -T frontend nginx -s reload` from the project directory.
 
 ## Back up and restore MySQL
 
