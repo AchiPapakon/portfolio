@@ -6,6 +6,7 @@ import { UsersModule } from './propertyManagement/users/users.module';
 import { ApartmentsModule } from './propertyManagement/apartments/apartments.module';
 import { AuthModule } from './auth/auth.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { readFileSync } from 'node:fs';
 import { join } from 'path';
 
 @Module({
@@ -22,6 +23,10 @@ import { join } from 'path';
             username: process.env.MYSQL_USER,
             password: process.env.MYSQL_PASSWORD,
             database: process.env.MYSQL_DATABASE,
+            // MySQL requires full authentication again after a restart.
+            extra: process.env.MYSQL_SERVER_PUBLIC_KEY_PATH
+                ? { serverPublicKey: readFileSync(process.env.MYSQL_SERVER_PUBLIC_KEY_PATH, 'utf8') }
+                : {},
             autoLoadEntities: true,
             synchronize: process.env.NODE_ENV === 'development',
         }),
