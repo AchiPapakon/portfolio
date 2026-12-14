@@ -1,7 +1,7 @@
 import type { ListSuggestion } from "./ListSuggestion";
 
 export interface GetStationDepartures {
-  id: number;
+  id: string;
 }
 
 export interface StationDeparture {
@@ -14,7 +14,7 @@ export interface StationDeparture {
 }
 
 export interface StationDepartures {
-  [directionId: number]: StationDeparture[];
+  [directionId: string]: StationDeparture[];
 }
 
 export interface StationDetails {
@@ -27,25 +27,21 @@ export interface WebSocketMessage<
 > {
   name: TEvent;
   payload?: TData;
+  error?: "unavailable";
+  updatedAt?: string;
 }
 
 export type GetStationDeparturesResponse = WebSocketMessage<
   "getStationDeparturesResponse",
   StationDetails
->;
+> & { stationId?: string };
 
 export type GetNearestStationResponse = WebSocketMessage<
   "getNearestStationResponse",
   ListSuggestion
 >;
 
-interface Stop {
-  distance: string;
-  // id: string;
-  name: string;
-  transportType: string;
-}
-
-export interface Stops {
-  [id: string]: Stop;
-}
+export type SearchStationsResponse = WebSocketMessage<
+  "searchStationsResponse",
+  { query: string; stations: ListSuggestion[] }
+>;

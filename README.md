@@ -7,7 +7,7 @@ Only Property Management requires an account.
 
 - Copy `.env.example` to `.env` for Certbot. Set the email and the bare domain (for example, `achipapakon.com`). Point both the bare domain and its `www` alias to this host. Allow inbound HTTP and HTTPS.
 - Copy `.env.docker.server.example` to `.env.docker.server` for MySQL. Use a separate application user and a distinct root password.
-- Copy `server/.env.example` to `server/.env`. Use the application credentials, `MYSQL_HOST=mysql`, `MYSQL_PORT=3306`, `PORT=3000` and `WS_PORT=3001`. Set a random JWT secret, the weather API key, the transit service URL and the allowed HTTPS origin.
+- Copy `server/.env.example` to `server/.env`. Use the application credentials, `MYSQL_HOST=mysql`, `MYSQL_PORT=3306`, `PORT=3000` and `WS_PORT=3001`. Set a random JWT secret, the weather API key and the allowed HTTPS origin.
 - Copy each app's `.env.example` to `.env` and set its public routes and URLs before building. Vite embeds client settings in public assets. Keep credentials and private keys out of these files.
 - Keep environment files private. Run `docker compose config -q` to check the configuration without printing secrets.
 
@@ -35,6 +35,12 @@ server {
 - Rebuild the app with `docker compose up -d --build --no-deps backend frontend`. This leaves MySQL running.
 - Test certificate renewal with `docker compose run --rm certbot renew --dry-run`. Leave the HTTP challenge location accessible on port 80 for both hostnames.
 - For scheduled renewal, run `docker compose run --rm -T certbot renew --quiet && docker compose exec -T frontend nginx -t && docker compose exec -T frontend nginx -s reload` from the project directory.
+
+## Transit data
+
+The Schedules app uses the site's `/ws` endpoint for stop search, nearby stops and departures. Leave its `VITE_REMOTE_HOST` blank for same-origin hosting. The old Cityway service URLs are no longer used.
+
+The backend reads [Lignes d’Azur open data from Métropole Nice Côte d’Azur](https://transport.data.gouv.fr/datasets/donnees-statiques-et-dynamiques-du-reseau-de-transport-lignes-dazur). Allow outbound HTTPS to `chouette.enroute.mobi` for the GTFS timetable and `ara-api.enroute.mobi` for GTFS Realtime trip updates. No transit API key is required. The server loads the timetable at startup, refreshes it on demand after six hours and shares predictions across requests. It matches location and search queries locally. Departures without a fresh prediction use the scheduled Paris time.
 
 ## Back up and restore MySQL
 

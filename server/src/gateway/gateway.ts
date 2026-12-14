@@ -10,23 +10,13 @@ import {
     GetNearestStationResponse,
     GetStationDepartures,
     GetStationDeparturesResponse,
-    StationDetails,
-    StationDeparture,
-    StationDepartures,
-    Stops,
+    SearchStationsResponse,
 } from 'types/gateway';
-import singleFetch from '../SingleFetch';
 import { v4 as uuidv4 } from 'uuid';
 import { OnModuleDestroy } from '@nestjs/common';
-import getBoundingBox from '../helpers/getBoundingBox';
 import { validCoordinates } from '../helpers/validCoordinates';
-import { PointsByBoundingBox } from 'types/GetPointsByBoundingBox';
-import { NextDeparture } from 'types/NextDeparture';
-import { ExtendedWebSocket } from 'src/types/websocket';
-
-const nearestStops: Stops = {};
-
-const getKey = () => `${Date.now()}${Math.floor(Math.random() * 10_000_000_000)}`;
+import { TransitService } from '../transit/transit.service';
+import type { ExtendedWebSocket } from '../types/websocket';
 
 @WebSocketGateway({ maxPayload: 4096 })
 export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDestroy {
@@ -35,6 +25,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
         repeatLastRequests: <NodeJS.Timeout | undefined>undefined,
     };
     private clients: Set<ExtendedWebSocket> = new Set();
+
+    constructor(private readonly transit: TransitService) {}
 
     afterInit() {
         this.intervals.pingEachClient = setInterval(() => {
@@ -64,7 +56,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
 
     private repeatLastRequests() {
         this.clients.forEach((client) => {
-            if (client.isAlive && client.readyState === client.OPEN) {
+            // The heartbeat may be waiting for pong on the same timer tick.
+            if (client.readyState === client.OPEN) {
                 if (client.lastRequest?.event === 'getStationDepartures') {
                     this.onGetStationDepartures(client.lastRequest.body as GetStationDepartures, client)
                         .then((response) => {
@@ -96,78 +89,44 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
         client.isAlive = true;
     }
 
+    @SubscribeMessage('searchStations')
+    async onSearchStations(
+        @MessageBody() body: { query: string },
+        @ConnectedSocket() client: ExtendedWebSocket,
+    ): Promise<SearchStationsResponse> {
+        client.lastRequest = undefined;
+        const query = typeof body?.query === 'string' ? body.query.trim() : '';
+        const name = 'searchStationsResponse';
+        if (query.length < 3 || query.length > 100) return { name, payload: { query, stations: [] } };
+        try {
+            const { timetable, updatedAt } = await this.transit.schedule();
+            return { name, updatedAt, payload: { query, stations: timetable.search(query) } };
+        } catch {
+            return { name, error: 'unavailable', payload: { query, stations: [] } };
+        }
+    }
+
     @SubscribeMessage('getStationDepartures')
     async onGetStationDepartures(
         @MessageBody() body: GetStationDepartures,
         @ConnectedSocket() client: ExtendedWebSocket,
     ): Promise<GetStationDeparturesResponse> {
-        const id = body?.id;
-        if (!Number.isSafeInteger(id) || id <= 0) {
+        const stationId = body?.id;
+        const name = 'getStationDeparturesResponse';
+        if (typeof stationId !== 'string' || !stationId || stationId.length > 128) {
             client.lastRequest = undefined;
-            return { name: 'getStationDeparturesResponse', payload: {} };
+            return { name, payload: {} };
         }
-        client.lastRequest = { event: 'getStationDepartures', body: { id } };
-
+        client.lastRequest = { event: 'getStationDepartures', body: { id: stationId } };
         try {
-            const json = (await singleFetch.get(
-                `${process.env.SCHEDULES_BASE_URL}/media/api/v1/fr/Schedules/LogicalStop/${id}/NextDeparture`, // ?lineId=&direction=
-            )) as NextDeparture;
-
-            if (!json?.length) {
-                return {
-                    name: 'getStationDeparturesResponse',
-                    payload: {},
-                };
-            }
-
-            const groupedByTransportMode: StationDetails = json.reduce((acc, cur) => {
-                const title: string = [cur.transportMode, nearestStops[id]?.name ?? ''].filter(Boolean).join(' | ');
-
-                const times: StationDepartures = cur.lines.reduce((acc: StationDepartures, line) => {
-                    line.times.forEach((time) => {
-                        acc[line.direction.id] = [
-                            ...(acc[line.direction.id] ?? []),
-                            {
-                                lineNumber: line.line.number,
-                                color: line.line.color,
-                                destinationName: time.destination.name,
-                                dateTime: time.realDateTime || time.dateTime,
-                                isRealTime: Boolean(time.realDateTime),
-                                key: getKey(),
-                            },
-                        ];
-                    });
-
-                    return acc;
-                }, {});
-
-                const timesSorted: StationDepartures = Object.entries(times).reduce(
-                    (acc: StationDepartures, [directionId, directionDepartures]: [string, StationDeparture[]]) => {
-                        acc[directionId] = directionDepartures.toSorted(
-                            (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
-                        );
-
-                        return acc;
-                    },
-                    {},
-                );
-
-                acc[title] = timesSorted;
-                return acc;
-            }, {});
-
-            return {
-                name: 'getStationDeparturesResponse',
-                payload: groupedByTransportMode,
-            };
-        } catch (err) {
-            console.error('[onGetStationDepartures]', err);
+            const { timetable, updatedAt } = await this.transit.schedule();
+            if (!timetable.has(stationId)) return { name, stationId, updatedAt, payload: {} };
+            const live = await this.transit.predictions();
+            const payload = timetable.departures(stationId, Date.now(), live);
+            return { name, stationId, updatedAt, payload };
+        } catch {
+            return { name, stationId, error: 'unavailable', payload: {} };
         }
-
-        return {
-            name: 'getStationDeparturesResponse',
-            payload: {},
-        };
     }
 
     @SubscribeMessage('getNearestStation')
@@ -176,49 +135,14 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
         @MessageBody('lon') lon: number,
         @ConnectedSocket() client: ExtendedWebSocket,
     ): Promise<GetNearestStationResponse> {
+        client.lastRequest = undefined;
+        const name = 'getNearestStationResponse';
+        if (!validCoordinates(lat, lon)) return { name };
         try {
-            client.lastRequest = undefined;
-            if (!validCoordinates(lat, lon)) {
-                return { name: 'getNearestStationResponse' };
-            }
-
-            const { northLat, southLat, eastLon, westLon } = getBoundingBox(lat, lon, 150);
-
-            const searchParams = {
-                MinimumLatitude: String(northLat),
-                MinimumLongitude: String(westLon),
-                MaximumLatitude: String(southLat),
-                MaximumLongitude: String(eastLon),
-                PointTypes: String(2),
-                UserLat: String(lat),
-                UserLon: String(lon),
-            };
-
-            const searchParamsString = new URLSearchParams(searchParams).toString();
-
-            const { Data } = (await singleFetch.get(
-                `${process.env.SCHEDULES_BASE_URL}/api/map/v2/GetPointsByBoundingBox/json?${searchParamsString}`,
-            )) as PointsByBoundingBox;
-
-            Data.sort((a, b) => a.Distance - b.Distance);
-
-            const nearestStation = Data[0];
-
-            if (nearestStation) {
-                return {
-                    name: 'getNearestStationResponse',
-                    payload: {
-                        id: nearestStation.LogicalId,
-                        label: nearestStation.Name,
-                    },
-                };
-            }
-        } catch (error) {
-            console.error('[getNearestStation]', error);
+            const { timetable, updatedAt } = await this.transit.schedule();
+            return { name, updatedAt, payload: timetable.nearest(lat, lon) };
+        } catch {
+            return { name, error: 'unavailable' };
         }
-
-        return {
-            name: 'getNearestStationResponse',
-        };
     }
 }

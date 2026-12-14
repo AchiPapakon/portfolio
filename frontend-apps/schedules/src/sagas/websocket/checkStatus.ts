@@ -1,21 +1,13 @@
-import { delay, put, select } from 'redux-saga/effects';
-import { websocketsIsOpenSelector } from '../../redux/websocket/selectors';
+import { delay, put } from 'redux-saga/effects';
 import type { ExtendedWebSocket } from '../../types/websocket';
-import { setIsOpen, websocketRestart } from '../../redux/websocket/reducer';
+import { websocketRestart } from '../../redux/websocket/reducer';
 import logger from '../../helpers/Logger';
 
 export default function* checkStatus(socket: ExtendedWebSocket) {
-    while (true) {
-        const oldOpen: boolean = yield select(websocketsIsOpenSelector);
-        const newOpen = socket.readyState === socket.OPEN;
-        if (oldOpen !== newOpen) {
-            yield put(setIsOpen(newOpen));
-        }
-
-        if (socket.readyState === socket.CLOSED) {
-            logger.info('Closed! Reconnecting...');
-            yield put(websocketRestart());
-        }
+    while (socket.readyState !== socket.CLOSED) {
         yield delay(1_000);
     }
+    logger.info('Closed! Reconnecting...');
+    yield delay(2_000);
+    yield put(websocketRestart());
 }

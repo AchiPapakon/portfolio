@@ -1,104 +1,106 @@
 /* eslint-disable no-param-reassign */
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { StationDetails } from 'types/gateway';
+import type {
+    GetNearestStationResponse,
+    GetStationDeparturesResponse,
+    SearchStationsResponse,
+    StationDetails,
+} from 'types/gateway';
 import type { ListSuggestion } from 'types/ListSuggestion';
+import { setIsOpen } from '../websocket/reducer';
 
-interface Station {
-    id: number;
-    name: string;
-}
-
-interface BackendFetchList<T> {
-    list: T[];
-    fetching: boolean;
-}
-interface BackendFetchObject<T> {
-    object: T;
-    fetching: boolean;
-}
+export const minQueryLength = 3;
 
 interface StationsStore {
-    nearbyStationError: boolean;
+    query: string | null;
+    suggestions: ListSuggestion[];
+    searching: boolean;
     selectedStation: ListSuggestion | null;
-    stationDetails: BackendFetchObject<StationDetails>;
-    suggestions: BackendFetchList<Station>;
+    stationDetails: StationDetails;
+    fetching: boolean;
+    error: 'nearbyStationError' | 'unavailable' | null;
+    updatedAt?: string;
 }
 
 const initialState: StationsStore = {
-    nearbyStationError: false,
+    query: null,
+    suggestions: [],
+    searching: false,
     selectedStation: null,
-    stationDetails: {
-        object: {},
-        fetching: false,
-    },
-    suggestions: {
-        list: [],
-        fetching: false,
-    },
+    stationDetails: {},
+    fetching: false,
+    error: null,
 };
 
 const stationsSlice = createSlice({
     name: 'stations',
     initialState,
     reducers: {
-        getStationDetails: {
-            reducer: (state) => state,
-            prepare: (stationId: number) => ({ payload: stationId }),
-        },
-        resetStationDetails: (state) => {
-            state.stationDetails.object = {};
-        },
-        setStationDetails: (state, { payload }: PayloadAction<StationDetails>) => {
-            state.stationDetails.object = payload;
-        },
-        setStationDetailsFetching: (state, { payload }: PayloadAction<boolean>) => {
-            state.stationDetails.fetching = payload;
-        },
-        setSelectedStation: (state, { payload }: PayloadAction<ListSuggestion | null>) => {
-            state.selectedStation = payload;
-        },
-        setStationsFetching: (state, { payload }: PayloadAction<boolean>) => {
-            state.suggestions.fetching = payload;
-        },
-        getStations: {
-            reducer: (state) => state,
-            prepare: (userInput: string) => ({ payload: userInput }),
-        },
-        setStations: (state, { payload }: PayloadAction<Station[]>) => {
-            state.suggestions.list = payload;
-        },
-        resetStations: (state) => {
-            state.suggestions.list = [];
+        getStations: (state, { payload }: PayloadAction<string>) => ({
+            ...initialState,
+            updatedAt: state.updatedAt,
+            query: payload,
+            searching: payload.trim().length >= minQueryLength,
+        }),
+        setStations: (state, { payload: response }: PayloadAction<SearchStationsResponse>) => {
+            if (!state.searching || !response.payload || response.payload.query !== state.query?.trim()) return;
+            state.searching = false;
+            state.suggestions = response.error ? [] : response.payload.stations;
+            state.error = response.error ?? null;
+            if (response.updatedAt) state.updatedAt = response.updatedAt;
         },
         getNearestStations: {
-            reducer: (state) => state,
-            prepare: ({ lat, lon }: { lat: number; lon: number }) => ({ payload: { lat, lon } }),
+            reducer: (state) => ({ ...initialState, updatedAt: state.updatedAt, fetching: true }),
+            prepare: (coords: { lat: number; lon: number }) => ({ payload: coords }),
         },
-        getStationDepartures: {
-            reducer: (state) => state,
-            prepare: (listSuggestion?: ListSuggestion) => ({ payload: listSuggestion ?? null }),
+        nearestStationReceived: (state, { payload }: PayloadAction<GetNearestStationResponse>) => {
+            if (state.fetching && !state.selectedStation && payload.updatedAt) state.updatedAt = payload.updatedAt;
         },
-        setNearbyStationError: (state, { payload }: PayloadAction<boolean>) => {
-            state.nearbyStationError = payload;
+        getStationDepartures: (state, { payload }: PayloadAction<ListSuggestion>) => ({
+            ...initialState,
+            updatedAt: state.updatedAt,
+            selectedStation: payload,
+            fetching: true,
+        }),
+        setStationDetails: (state, { payload: response }: PayloadAction<GetStationDeparturesResponse>) => {
+            if (!state.selectedStation || (response.stationId && response.stationId !== state.selectedStation.id)) {
+                return;
+            }
+            state.stationDetails = response.error ? {} : (response.payload ?? {});
+            state.fetching = false;
+            state.error = response.error ?? null;
+            if (response.updatedAt) state.updatedAt = response.updatedAt;
         },
+        requestFailed: (state, { payload }: PayloadAction<'nearbyStationError' | 'unavailable'>) => {
+            if (!state.fetching && !state.searching) return;
+            state.fetching = false;
+            state.searching = false;
+            state.error = payload;
+        },
+    },
+    extraReducers: (builder) => {
+        builder.addCase(setIsOpen, (state, { payload: connected }) => {
+            if (connected) {
+                state.error = null;
+                return;
+            }
+            state.suggestions = [];
+            state.stationDetails = {};
+            state.fetching = false;
+            state.searching = false;
+            state.error = 'unavailable';
+        });
     },
 });
 
 export const {
-    getStationDetails,
-    resetStationDetails,
-    setStationDetails,
-    setStationDetailsFetching,
     getStations,
-    resetStations,
-    setSelectedStation,
     setStations,
-    setStationsFetching,
     getNearestStations,
+    nearestStationReceived,
     getStationDepartures,
-    setNearbyStationError,
+    setStationDetails,
+    requestFailed,
 } = stationsSlice.actions;
 
-const stationsSliceReducer = stationsSlice.reducer;
-
-export default stationsSliceReducer;
+export default stationsSlice.reducer;

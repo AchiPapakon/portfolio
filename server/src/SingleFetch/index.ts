@@ -1,12 +1,8 @@
-import { PointsByBoundingBox } from 'types/GetPointsByBoundingBox';
-import { WeatherResponse } from 'types/localWeather';
-import { NextDeparture } from 'types/NextDeparture';
-
-type Response = NextDeparture | PointsByBoundingBox | WeatherResponse;
+import type { WeatherResponse as Response } from 'types/localWeather';
 
 interface FetchElement {
     lastFetch: number;
-    response: Response;
+    response?: Response;
     fetchingPromise: Promise<Response> | null;
 }
 
@@ -16,7 +12,6 @@ interface FetchDictionary {
 
 const createInitialFetchElement = (): FetchElement => ({
     lastFetch: 0,
-    response: [],
     fetchingPromise: null,
 });
 
@@ -56,19 +51,17 @@ class SingleFetch {
             this.dict[url] = createInitialFetchElement();
         }
 
-        if (!this.dict[url].lastFetch || this.dict[url].lastFetch < dateNow - 15_000) {
-            if (!this.dict[url].fetchingPromise) {
-                this.dict[url].fetchingPromise = this.handleCall(url).finally(() => {
-                    this.dict[url].fetchingPromise = null;
+        const cached = this.dict[url];
+        if (!cached.response || cached.lastFetch < dateNow - 15_000) {
+            if (!cached.fetchingPromise) {
+                cached.fetchingPromise = this.handleCall(url).finally(() => {
+                    cached.fetchingPromise = null;
                 });
             }
-
-            this.dict[url].response = await this.dict[url].fetchingPromise;
-
-            return this.dict[url].response;
+            cached.response = await cached.fetchingPromise;
         }
 
-        return this.dict[url].response;
+        return cached.response;
     }
 }
 

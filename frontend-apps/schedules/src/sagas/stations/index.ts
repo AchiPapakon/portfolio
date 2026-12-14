@@ -1,114 +1,69 @@
-import { put, takeLatest, takeLeading, throttle } from 'redux-saga/effects';
+import { delay, put, select, takeLatest } from 'redux-saga/effects';
 import type { PayloadAction } from '@reduxjs/toolkit';
-import type { ListSuggestion } from 'types/ListSuggestion';
+import type { ExtendedWebSocket } from '../../types/websocket';
+import { isStation, readStation, saveStation } from '../../helpers/savedStation';
+import { setIsOpen } from '../../redux/websocket/reducer';
+import { stationsSelector } from '../../redux/stations/selectors';
 import {
     getNearestStations,
     getStationDepartures,
-    getStationDetails,
     getStations,
-    resetStationDetails,
-    setSelectedStation,
-    setStationDetailsFetching,
-    setStations,
-    setStationsFetching,
+    minQueryLength,
+    nearestStationReceived,
+    requestFailed,
 } from '../../redux/stations/reducer';
-import type { ExtendedWebSocket } from '../../types/websocket';
 
-interface Stop {
-    Id: number;
-    Name: string;
-    Latitude: string;
-    Longitude: string;
-    PointType: string;
-}
+function* onConnection({ payload: connected }: PayloadAction<boolean>) {
+    if (!connected) return;
 
-interface SearchResponse {
-    Cities: unknown[];
-    Lines: unknown[];
-    Stops: Stop[];
-}
-
-function* getStationsSaga({ payload: userInput }: PayloadAction<string>) {
-    try {
-        yield put(setStationsFetching(true));
-
-        const keywords = encodeURIComponent(userInput);
-        const fetchResponse: Response = yield fetch(
-            `${import.meta.env.VITE_SCHEDULES_BASE_URL}/media/api/v1/fr/schedules/Search?keywords=${keywords}`
-        );
-
-        const response: SearchResponse = yield fetchResponse.json();
-
-        yield put(
-            setStations(
-                response.Stops.map((stop) => ({
-                    id: stop.Id,
-                    name: stop.Name,
-                }))
-            )
-        );
-    } catch (error) {
-        console.error(error);
-    } finally {
-        yield put(setStationsFetching(false));
+    const { query, selectedStation }: ReturnType<typeof stationsSelector> = yield select(stationsSelector);
+    // Even a short or cleared query takes precedence over a previously saved stop.
+    if (query !== null) {
+        yield put(getStations(query));
+    } else {
+        const station = selectedStation ?? readStation();
+        if (station) yield put(getStationDepartures(station));
     }
 }
 
-function* getStationDetailsSaga({ payload: stationId }: PayloadAction<number>, socket: ExtendedWebSocket) {
-    try {
-        yield put(setStationDetailsFetching(true));
-        socket.sendEvent('getStationDepartures', { id: stationId });
-    } catch (error) {
-        yield put(setStationDetailsFetching(false));
-        console.error('[getStationDetailsSaga]', error);
+function* onNearestStation({ payload: response }: ReturnType<typeof nearestStationReceived>) {
+    const { fetching, selectedStation }: ReturnType<typeof stationsSelector> = yield select(stationsSelector);
+    if (!fetching || selectedStation) return;
+
+    if (response.error || !isStation(response.payload)) {
+        yield put(requestFailed(response.error ?? 'nearbyStationError'));
+    } else {
+        yield put(getStationDepartures(response.payload));
     }
 }
 
-function* getNearestStationsSaga(
-    { payload: { lat, lon } }: PayloadAction<{ lat: number; lon: number }>,
-    socket: ExtendedWebSocket
-) {
-    try {
-        yield put(setStationDetailsFetching(true));
-        yield put(resetStationDetails());
-        socket.sendEvent('getNearestStation', { lat, lon });
-    } catch (error) {
-        yield put(setStationDetailsFetching(false));
-        console.error('[getNearestStationsSaga]', error);
-    }
-}
+type Request = ReturnType<typeof getStations | typeof getNearestStations | typeof getStationDepartures>;
 
-function* getStationDeparturesSaga({ payload: listSuggestion }: PayloadAction<ListSuggestion | null>) {
+function* sendRequest(socket: ExtendedWebSocket, action: Request) {
     try {
-        let selectedStation: ListSuggestion | null = null;
-        const selectedStationLocalStorage = localStorage.getItem('selectedStation');
-
-        if (listSuggestion && selectedStationLocalStorage !== JSON.stringify(listSuggestion)) {
-            // We provide details and it's different than the existing local storage
-            localStorage.setItem('selectedStation', JSON.stringify(listSuggestion));
-            selectedStation = listSuggestion;
-        } else if (selectedStationLocalStorage) {
-            // We don't provide anything, but there's something in localStorage
-            selectedStation = JSON.parse(selectedStationLocalStorage);
+        if (getStations.match(action)) {
+            const query = action.payload.trim();
+            saveStation(null);
+            if (query.length < minQueryLength) return;
+            yield delay(300);
+            socket.sendEvent('searchStations', { query });
+        } else if (getNearestStations.match(action)) {
+            saveStation(null);
+            socket.sendEvent('getNearestStation', action.payload);
+        } else {
+            saveStation(action.payload);
+            socket.sendEvent('getStationDepartures', { id: action.payload.id });
         }
-
-        if (selectedStation) {
-            yield put(setSelectedStation(selectedStation));
-            yield put(getStationDetails(selectedStation.id));
-        }
-    } catch (error) {
-        console.error('[getStationDeparturesSaga]', error);
+        // A server can keep a socket open without answering a request.
+        yield delay(15_000);
+    } catch {
+        // A socket may close between an interaction and the send.
     }
+    yield put(requestFailed('unavailable'));
 }
 
-function* stationsSaga(socket: ExtendedWebSocket) {
-    yield throttle(750, getStations.type, getStationsSaga);
-    yield takeLatest(getStationDetails.type, (action: PayloadAction<number>) => getStationDetailsSaga(action, socket));
-    yield takeLatest(getStationDepartures.type, getStationDeparturesSaga);
-
-    yield takeLeading(getNearestStations.type, (action: PayloadAction<{ lat: number; lon: number }>) =>
-        getNearestStationsSaga(action, socket)
-    );
+export default function* stationsSaga(socket: ExtendedWebSocket) {
+    yield takeLatest(setIsOpen.type, onConnection);
+    yield takeLatest(nearestStationReceived.type, onNearestStation);
+    yield takeLatest([getStations.type, getNearestStations.type, getStationDepartures.type], sendRequest, socket);
 }
-
-export default stationsSaga;

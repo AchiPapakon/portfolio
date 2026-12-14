@@ -3,8 +3,12 @@
     "install": "Install",
     "installPrompt": "Install Schedules on your device for quick access",
     "later": "Later",
-    "nearbyStationError": "No Station nearby",
+    "nearbyStationError": "No station nearby",
+    "offline": "Connecting to the timetable service…",
+    "unavailable": "Timetable service unavailable.",
+    "noStations": "No matching stations",
+    "hint": "Enter at least 3 characters",
     "noDepartures": "No departures",
-    "noStationSelected": "No Station selected",
+    "noStationSelected": "No station selected",
     "station": "Station"
 }

@@ -1,19 +1,17 @@
-import { CircularProgress } from '@mui/material';
+import { Button, CircularProgress } from '@mui/material';
 import { translate } from '../../helpers/translation';
 import EmptyContainer from '../styled/EmptyContainer';
-import { useSelector } from '../../redux/hooks';
-import { nearbyStationErrorSelector } from '../../redux/stations/selectors';
+import { useDispatch, useSelector } from '../../redux/hooks';
+import { getStationDepartures, getStations } from '../../redux/stations/reducer';
+import { stationsSelector } from '../../redux/stations/selectors';
+import { websocketsIsOpenSelector } from '../../redux/websocket/selectors';
 
-const Results = ({
-    fetching = false,
-    hasSelectedStation = false,
-    hasStationDetails = false,
-}: {
-    fetching: boolean;
-    hasSelectedStation: boolean;
-    hasStationDetails: boolean;
-}) => {
-    const nearbyStationError = useSelector(nearbyStationErrorSelector);
+const Results = () => {
+    const dispatch = useDispatch();
+    const isOpen = useSelector(websocketsIsOpenSelector);
+    const { error, fetching, selectedStation, query, stationDetails } = useSelector(stationsSelector);
+
+    if (!isOpen) return <EmptyContainer role="status">{translate('offline')}</EmptyContainer>;
 
     if (fetching) {
         return (
@@ -23,15 +21,28 @@ const Results = ({
         );
     }
 
-    if (nearbyStationError) {
-        return <EmptyContainer>{translate('nearbyStationError')}</EmptyContainer>;
+    if (error) {
+        return (
+            <EmptyContainer role="status" sx={{ alignItems: 'center' }}>
+                {translate(error)}
+                {error === 'unavailable' && (selectedStation || query) && (
+                    <Button
+                        onClick={() =>
+                            dispatch(selectedStation ? getStationDepartures(selectedStation) : getStations(query ?? ''))
+                        }
+                    >
+                        Retry
+                    </Button>
+                )}
+            </EmptyContainer>
+        );
     }
 
-    if (!fetching && !hasSelectedStation) {
+    if (!selectedStation) {
         return <EmptyContainer>{translate('noStationSelected')}</EmptyContainer>;
     }
 
-    if (!fetching && !hasStationDetails) {
+    if (!Object.keys(stationDetails).length) {
         return <EmptyContainer>{translate('noDepartures')}</EmptyContainer>;
     }
 

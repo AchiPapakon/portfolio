@@ -1,102 +1,68 @@
-import { END, eventChannel, type AnyAction, type EventChannel } from 'redux-saga';
-import { call, put, take } from 'redux-saga/effects';
-import type { StationDetails, WebSocketMessage } from 'types/gateway';
-import type { ListSuggestion } from 'types/ListSuggestion';
+import { buffers, END, eventChannel, type AnyAction } from 'redux-saga';
+import { put, take } from 'redux-saga/effects';
+import type {
+    GetNearestStationResponse,
+    GetStationDeparturesResponse,
+    SearchStationsResponse,
+    WebSocketMessage,
+} from 'types/gateway';
 import type { ExtendedWebSocket } from '../../types/websocket';
 import { setIsOpen } from '../../redux/websocket/reducer';
-import {
-    getStationDepartures,
-    setNearbyStationError,
-    setSelectedStation,
-    setStationDetails,
-    setStationDetailsFetching,
-} from '../../redux/stations/reducer';
+import { nearestStationReceived, requestFailed, setStationDetails, setStations } from '../../redux/stations/reducer';
 import logger from '../../helpers/Logger';
 
-const websocketConnection = (socket: ExtendedWebSocket) => {
-    return eventChannel<AnyAction>((emit) => {
+const websocketConnection = (socket: ExtendedWebSocket) =>
+    eventChannel<AnyAction>((emit) => {
         const ws = socket;
-
-        // When the WebSocket connection is opened:
-        ws.onopen = () => {
-            logger.info('Connection established!');
-
-            emit(getStationDepartures());
-            emit(setIsOpen(true));
-        };
-
-        // When a message is received:
-        ws.onmessage = (incomingMessage) => {
-            const { data: messageString } = incomingMessage;
-
+        // The gateway pings every 10 seconds. A silent socket can leave stale departures onscreen.
+        const expire = () => emit(END);
+        let watchdog = setTimeout(expire, 35_000);
+        ws.onopen = () => emit(setIsOpen(true));
+        ws.onmessage = ({ data }) => {
+            clearTimeout(watchdog);
+            watchdog = setTimeout(expire, 35_000);
             try {
-                const { name, payload } = JSON.parse(messageString) as WebSocketMessage;
-
-                switch (name) {
-                    case 'getStationDeparturesResponse': {
-                        emit(setStationDetails(payload as StationDetails));
-                        emit(setStationDetailsFetching(false));
-                        return;
-                    }
-                    case 'ping': {
+                const message = JSON.parse(data) as WebSocketMessage;
+                switch (message.name) {
+                    case 'searchStationsResponse':
+                        emit(setStations(message as SearchStationsResponse));
+                        break;
+                    case 'getStationDeparturesResponse':
+                        emit(setStationDetails(message as GetStationDeparturesResponse));
+                        break;
+                    case 'getNearestStationResponse':
+                        emit(nearestStationReceived(message as GetNearestStationResponse));
+                        break;
+                    case 'ping':
                         ws.sendEvent('pong');
-                        return;
-                    }
-                    case 'getNearestStationResponse': {
-                        if (payload) {
-                            emit(getStationDepartures(payload as ListSuggestion));
-                        } else {
-                            emit(setNearbyStationError(true));
-                            emit(setSelectedStation(null));
-                            localStorage.setItem('selectedStation', JSON.stringify(null));
-                            emit(setStationDetailsFetching(false));
-                        }
-                        return;
-                    }
-                    default: {
-                        console.error(`Unhandled event name: '${name}'`);
-                    }
+                        break;
+                    default:
+                        logger.debug('Ignored an unknown socket event.');
                 }
-            } catch (error) {
-                console.error('Cannot parse message:', error);
+            } catch {
+                emit(requestFailed('unavailable'));
             }
         };
+        ws.onclose = () => emit(END);
 
-        ws.onclose = () => {
-            emit(END);
-        };
-
-        // Unsubscribe function
         return () => {
-            logger.info('Websocket disconnected.');
-            emit(setIsOpen(false));
+            clearTimeout(watchdog);
+            ws.onopen = null;
+            ws.onmessage = null;
+            ws.onclose = null;
         };
-    });
-};
+    }, buffers.expanding());
 
-function* handleWebsocketConnection(socket: ExtendedWebSocket) {
-    let channel: EventChannel<AnyAction> | undefined;
+export default function* handleWebsocketConnection(socket: ExtendedWebSocket) {
+    const channel = websocketConnection(socket);
     try {
-        channel = yield call(websocketConnection, socket);
-
         while (true) {
-            if (channel) {
-                const actionFromWebsocket: AnyAction = yield take(channel);
-                yield put(actionFromWebsocket);
-            } else {
-                break;
-            }
+            const action: AnyAction = yield take(channel);
+            yield put(action);
         }
-    } catch (error) {
-        console.error('[handleWebsocketConnection]', error);
     } finally {
-        if (channel) {
-            channel.close();
-        }
-        if (socket && socket.readyState === 1) {
-            socket.close();
-        }
+        channel.close();
+        yield put(setIsOpen(false));
+        if (socket.readyState === socket.OPEN || socket.readyState === socket.CONNECTING) socket.close();
     }
 }
-
-export default handleWebsocketConnection;

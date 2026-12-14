@@ -17,9 +17,9 @@ export class AppController {
                 throw new Error('OPENWEATHER_API_KEY is missing');
             }
 
-            const response: WeatherResponse = (await singleFetch.get(
+            const response: WeatherResponse = await singleFetch.get(
                 `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${encodeURIComponent(apiKey)}`,
-            )) as WeatherResponse;
+            );
 
             const dateNow = new Date();
 

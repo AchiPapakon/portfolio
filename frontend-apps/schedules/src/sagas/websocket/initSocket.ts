@@ -1,7 +1,9 @@
 import type { ExtendedWebSocket } from '../../types/websocket';
 
 const initSocket = () => {
-    const ws = new WebSocket(import.meta.env.VITE_REMOTE_HOST) as ExtendedWebSocket;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = import.meta.env.VITE_REMOTE_HOST || `${protocol}//${window.location.host}/ws`;
+    const ws = new WebSocket(url) as ExtendedWebSocket;
 
     // Directly send a message
     ws.sendEvent = (event: string, data?: unknown) => {
