@@ -6,38 +6,16 @@ services:
     env_file: ./server/.env
     environment:
       NODE_ENV: production
-      MYSQL_SERVER_PUBLIC_KEY_PATH: /run/mysql-public.pem
+      SQLITE_PATH: /var/lib/portfolio/portfolio.sqlite
     volumes:
-      - type: bind
-        source: ./mysql/public_key.pem
-        target: /run/mysql-public.pem
-        read_only: true
-        bind:
-          create_host_path: false
+      - sqlite-data:/var/lib/portfolio
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
-    depends_on:
-      mysql:
-        condition: service_healthy
     networks:
       mynetwork:
         ipv4_address: "10.56.1.21"
-  mysql:
-    image: mysql:8.4.6
-    restart: unless-stopped
-    env_file: .env.docker.server
-    volumes:
-      - ./mysql:/var/lib/mysql
-    networks:
-      mynetwork:
-        ipv4_address: "10.56.1.20"
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      timeout: 5s
-      retries: 10
-      interval: 5s
   frontend:
     image: nginx:1.30.9
     restart: unless-stopped
@@ -62,6 +40,8 @@ services:
       certonly --webroot -w /var/www/certbot --keep-until-expiring
       --cert-name ${CERTBOT_DOMAIN} --email ${CERTBOT_EMAIL}
       -d ${CERTBOT_DOMAIN} -d www.${CERTBOT_DOMAIN} --agree-tos
+volumes:
+  sqlite-data:
 networks:
   mynetwork:
     ipam:

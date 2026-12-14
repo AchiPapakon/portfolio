@@ -165,7 +165,7 @@ const Showcase = () => (
                         <ul>
                             <Typography component="li">NestJS</Typography>
                             <Typography component="li">Websockets</Typography>
-                            <Typography component="li">MySQL</Typography>
+                            <Typography component="li">SQLite</Typography>
                             <Typography component="li">Nginx</Typography>
                             <Typography component="li">Docker</Typography>
                             <Typography component="li">Debian</Typography>

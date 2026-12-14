@@ -16,6 +16,8 @@ dist
 dist-ssr
 *.local
 /mysql
+**/*.sqlite*
+/server/data
 /certbot
 /mysql_backup_*.sql*
 

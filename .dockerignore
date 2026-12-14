@@ -15,4 +15,6 @@
 nginx.conf
 Dockerfile
 /mysql
+**/*.sqlite*
+/server/data
 /certbot

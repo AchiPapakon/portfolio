@@ -29,11 +29,14 @@ FROM build AS production-deps
 WORKDIR /prod
 COPY server/package.json server/pnpm-lock.yaml ./
 RUN --mount=type=cache,id=portfolio-pnpm,target=/pnpm/store \
-    pnpm install --store-dir=/pnpm/store --prod --frozen-lockfile --ignore-scripts
+    pnpm install --store-dir=/pnpm/store --prod --frozen-lockfile --ignore-scripts && \
+    pnpm rebuild better-sqlite3 && \
+    node -e "require('better-sqlite3')(':memory:').close()"
 
 FROM node:22.24.0-bookworm-slim
 ENV NODE_ENV=production
 WORKDIR /app/server
+RUN install -d -m 0700 -o node -g node /var/lib/portfolio
 COPY --from=production-deps /prod/node_modules ./node_modules
 COPY --from=build /app/server/dist ./dist
 COPY --from=build /app/frontend-apps/jane-doe/dist /app/frontend-apps/jane-doe/dist

@@ -6,7 +6,7 @@ import { UsersModule } from './propertyManagement/users/users.module';
 import { ApartmentsModule } from './propertyManagement/apartments/apartments.module';
 import { AuthModule } from './auth/auth.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
-import { readFileSync } from 'node:fs';
+import { sqliteOptions } from './database/sqlite';
 import { join } from 'path';
 
 @Module({
@@ -17,18 +17,8 @@ import { join } from 'path';
             cache: true,
         }),
         TypeOrmModule.forRoot({
-            type: 'mysql',
-            host: process.env.MYSQL_HOST,
-            port: Number(process.env.MYSQL_PORT),
-            username: process.env.MYSQL_USER,
-            password: process.env.MYSQL_PASSWORD,
-            database: process.env.MYSQL_DATABASE,
-            // MySQL requires full authentication again after a restart.
-            extra: process.env.MYSQL_SERVER_PUBLIC_KEY_PATH
-                ? { serverPublicKey: readFileSync(process.env.MYSQL_SERVER_PUBLIC_KEY_PATH, 'utf8') }
-                : {},
+            ...sqliteOptions(),
             autoLoadEntities: true,
-            synchronize: process.env.NODE_ENV === 'development',
         }),
         // Jane Doe application
         ServeStaticModule.forRoot({

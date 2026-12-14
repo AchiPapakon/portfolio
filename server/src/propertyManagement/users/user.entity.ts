@@ -11,7 +11,7 @@ export class User {
     @Column({ length: 50 })
     lastName: string;
 
-    @Column({ length: 100, unique: true })
+    @Column({ length: 100, unique: true, collation: 'NOCASE' })
     email: string;
 
     @Column({ length: 255, select: false })
