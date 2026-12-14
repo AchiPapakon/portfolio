@@ -1,5 +1,5 @@
 import { Autocomplete, Box, Button, Grid, Paper, Snackbar, Alert, Slide, TextField, Typography } from '@mui/material';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { StationDeparture, StationDepartures } from 'types/gateway';
 import type { ListSuggestion } from 'types/ListSuggestion';
 import { translate } from './helpers/translation';
@@ -56,8 +56,6 @@ const App = () => {
         undefined
     );
 
-    const timer = useRef<ReturnType<typeof setInterval>>(undefined);
-
     const handleAutocompleteSelect = (_: React.SyntheticEvent<Element, Event>, value: ListSuggestion | null) => {
         if (value) {
             dispatch(setNearbyStationError(false));
@@ -74,9 +72,10 @@ const App = () => {
     };
 
     useEffect(() => {
-        timer.current = setInterval(() => {
+        const timer = window.setInterval(() => {
             setCurrentTime(Date.now());
         }, 1_000);
+        return () => window.clearInterval(timer);
     }, []);
 
     useEffect(() => {
@@ -89,7 +88,6 @@ const App = () => {
         }
 
         return () => {
-            clearInterval(timer.current);
             window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
         };
     }, [installPromptEvent]);

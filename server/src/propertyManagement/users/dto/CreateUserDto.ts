@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, MaxLength, MinLength } from 'class-validator';
+import { IsByteLength, IsEmail, IsNotEmpty, MaxLength, MinLength } from 'class-validator';
 
 export class CreateUserDto {
     @IsNotEmpty()
@@ -15,6 +15,7 @@ export class CreateUserDto {
 
     @IsNotEmpty()
     @MinLength(6, { message: 'Password must be at least 6 characters' })
-    @MaxLength(255, { message: 'Password can be at most 255 characters' })
+    @MaxLength(50, { message: 'Password can be at most 50 characters' })
+    @IsByteLength(0, 72, { message: 'Password must fit within 72 bytes for bcrypt' })
     password: string;
 }

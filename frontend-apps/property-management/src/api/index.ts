@@ -6,16 +6,22 @@ const api = axios.create({
     withCredentials: true,
 });
 
+function requireUser(data: User): User {
+    if (!Number.isSafeInteger(data?.id) || data.id <= 0 || typeof data.email !== 'string') {
+        throw new Error('Invalid user response');
+    }
+    return data;
+}
+
 export const register = async (firstName: string, lastName: string, email: string, password: string) => {
     const response = await api.post('/auth/register', { firstName, lastName, email, password });
 
-    // TODO: do a basic password obfuscation with base64
-    return response.data;
+    return requireUser(response.data);
 };
 
 export const login = async (email: string, password: string) => {
     const response = await api.post('/auth/login', { email, password });
-    return response.data;
+    return requireUser(response.data);
 };
 
 export const logout = async () => {
@@ -25,11 +31,12 @@ export const logout = async () => {
 
 export const checkAuth = async () => {
     const response = await api.get('/auth/check');
-    return response.data;
+    return requireUser(response.data);
 };
 
-export const getApartments = async () => {
-    const response = await api.get('/apartments');
+export const getApartments = async (signal: AbortSignal) => {
+    const response = await api.get('/apartments', { signal });
+    if (!Array.isArray(response.data)) throw new Error('Invalid apartments response');
     return response.data;
 };
 
@@ -39,7 +46,7 @@ interface updateUserData extends User {
 
 export const updateSelf = async (data: Partial<updateUserData>) => {
     const response = await api.put(`/auth/update`, data);
-    return response.data;
+    return requireUser(response.data);
 };
 
 export const createApartment = async (data: CreateApartmentDto) => {

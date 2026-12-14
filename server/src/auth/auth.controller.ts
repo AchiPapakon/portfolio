@@ -1,13 +1,21 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { CreateUserDto } from 'src/propertyManagement/users/dto/CreateUserDto';
+import { CreateUserDto } from '../propertyManagement/users/dto/CreateUserDto';
+import { UpdateUserDto } from '../propertyManagement/users/dto/UpdateUserDto';
 import { LoginDto } from './dto/LoginDto';
-import { Response } from 'express';
+import { CookieOptions, Request, Response } from 'express';
 import { AuthGuard } from './auth.guard';
 import { JwtPayload } from './interfaces';
 
 @Controller('auth')
 export class AuthController {
+    private readonly cookieOptions: CookieOptions = {
+        httpOnly: true,
+        secure: true,
+        sameSite: process.env.NODE_ENV === 'development' ? 'none' : 'lax',
+        path: '/',
+    };
+
     constructor(private authService: AuthService) {}
 
     @HttpCode(201)
@@ -35,19 +43,14 @@ export class AuthController {
 
     @Post('logout')
     logout(@Res({ passthrough: true }) response: Response) {
-        response.clearCookie('auth_token', {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'none',
-            path: '/',
-        });
+        response.clearCookie('auth_token', this.cookieOptions);
         return { message: 'Logout successful' };
     }
 
     @UseGuards(AuthGuard)
     @Put('update')
     async updateSelf(
-        @Body() updateUserDto: Partial<CreateUserDto>,
+        @Body() updateUserDto: UpdateUserDto,
         @Req() request: Request,
         @Res({ passthrough: true }) response: Response,
     ) {
@@ -67,11 +70,8 @@ export class AuthController {
 
     private setAuthCookie(response: Response, token: string) {
         response.cookie('auth_token', token, {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'none',
+            ...this.cookieOptions,
             maxAge: 604_800_000, // 7 days
-            path: '/',
         });
     }
 }

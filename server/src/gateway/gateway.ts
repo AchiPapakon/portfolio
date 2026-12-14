@@ -15,10 +15,11 @@ import {
     StationDepartures,
     Stops,
 } from 'types/gateway';
-import singleFetch from 'src/SingleFetch';
+import singleFetch from '../SingleFetch';
 import { v4 as uuidv4 } from 'uuid';
 import { OnModuleDestroy } from '@nestjs/common';
-import getBoundingBox from 'src/helpers/getBoundingBox';
+import getBoundingBox from '../helpers/getBoundingBox';
+import { validCoordinates } from '../helpers/validCoordinates';
 import { PointsByBoundingBox } from 'types/GetPointsByBoundingBox';
 import { NextDeparture } from 'types/NextDeparture';
 import { ExtendedWebSocket } from 'src/types/websocket';
@@ -27,7 +28,7 @@ const nearestStops: Stops = {};
 
 const getKey = () => `${Date.now()}${Math.floor(Math.random() * 10_000_000_000)}`;
 
-@WebSocketGateway()
+@WebSocketGateway({ maxPayload: 4096 })
 export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDestroy {
     private intervals = {
         pingEachClient: <NodeJS.Timeout | undefined>undefined,
@@ -52,7 +53,7 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
 
     private pingEachClient() {
         this.clients.forEach((client) => {
-            if (client.isAlive && client.OPEN) {
+            if (client.isAlive && client.readyState === client.OPEN) {
                 client.isAlive = false;
                 client.send(JSON.stringify({ name: 'ping' }));
             } else {
@@ -63,11 +64,11 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
 
     private repeatLastRequests() {
         this.clients.forEach((client) => {
-            if (client.isAlive && client.OPEN) {
+            if (client.isAlive && client.readyState === client.OPEN) {
                 if (client.lastRequest?.event === 'getStationDepartures') {
                     this.onGetStationDepartures(client.lastRequest.body as GetStationDepartures, client)
                         .then((response) => {
-                            client.send(JSON.stringify(response));
+                            if (client.readyState === client.OPEN) client.send(JSON.stringify(response));
                         })
                         .catch((error) => {
                             console.error(error);
@@ -78,7 +79,7 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
     }
 
     handleConnection(client: ExtendedWebSocket) {
-        client.id = (uuidv4 as () => string)();
+        client.id = uuidv4();
         client.isAlive = true;
 
         this.clients.add(client);
@@ -100,14 +101,14 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
         @MessageBody() body: GetStationDepartures,
         @ConnectedSocket() client: ExtendedWebSocket,
     ): Promise<GetStationDeparturesResponse> {
-        client.lastRequest = {
-            event: 'getStationDepartures',
-            body,
-        };
+        const id = body?.id;
+        if (!Number.isSafeInteger(id) || id <= 0) {
+            client.lastRequest = undefined;
+            return { name: 'getStationDeparturesResponse', payload: {} };
+        }
+        client.lastRequest = { event: 'getStationDepartures', body: { id } };
 
         try {
-            const { id } = body;
-
             const json = (await singleFetch.get(
                 `${process.env.SCHEDULES_BASE_URL}/media/api/v1/fr/Schedules/LogicalStop/${id}/NextDeparture`, // ?lineId=&direction=
             )) as NextDeparture;
@@ -177,6 +178,9 @@ export class Gateway implements OnGatewayConnection, OnGatewayInit, OnModuleDest
     ): Promise<GetNearestStationResponse> {
         try {
             client.lastRequest = undefined;
+            if (!validCoordinates(lat, lon)) {
+                return { name: 'getNearestStationResponse' };
+            }
 
             const { northLat, southLat, eastLon, westLon } = getBoundingBox(lat, lon, 150);
 

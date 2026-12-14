@@ -55,11 +55,10 @@ services:
         ipv4_address: "10.56.1.22"
   certbot:
     image: certbot/certbot
-    env_file: .env
-    volumes: 
+    volumes:
       - ./certbot/conf:/etc/letsencrypt:rw
       - ./certbot/www:/var/www/certbot:rw
-    command: certonly --webroot -w /var/www/certbot --force-renewal --email ${CERTBOT_EMAIL} -d ${CERTBOT_DOMAIN} --agree-tos
+    command: certonly --webroot -w /var/www/certbot --keep-until-expiring --email ${CERTBOT_EMAIL} -d ${CERTBOT_DOMAIN} --agree-tos
 networks:
   mynetwork:
     ipam:

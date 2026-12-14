@@ -1,11 +1,16 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, ServiceUnavailableException } from '@nestjs/common';
 import singleFetch from './SingleFetch';
+import { validCoordinates } from './helpers/validCoordinates';
 import { LocalWeatherResponse, WeatherResponse } from 'types/localWeather';
 
 @Controller()
 export class AppController {
     @Get('/api/local-weather')
     async getLocalWeather(@Query('lat') lat: number, @Query('lon') lon: number): Promise<LocalWeatherResponse> {
+        if (!validCoordinates(lat, lon)) {
+            throw new BadRequestException('Invalid latitude or longitude');
+        }
+
         try {
             const apiKey = process.env.OPENWEATHER_API_KEY;
             if (!apiKey) {
@@ -25,7 +30,7 @@ export class AppController {
             const dateSunset = new Date(response.sys.sunset * 1000);
             const minutesSunset = dateSunset.getMinutes() + dateSunset.getHours() * 60;
             const minutesHour = dateNow.getHours() * 60 + dateNow.getMinutes();
-            if (minutesHour > minutesSunset + 45 && minutesHour < minutesSunrise - 45) {
+            if (minutesHour > minutesSunset + 45 || minutesHour < minutesSunrise - 45) {
                 backgroundColor = 'black';
             } else {
                 // code to be executed when during the day.
@@ -48,7 +53,7 @@ export class AppController {
                 country: response.sys.country,
                 img: `https://openweathermap.org/img/w/${response.weather[0].icon}.png`,
                 description: response.weather[0].description.replace(/\b\w/g, (capture) => capture.toUpperCase()),
-                degrees: Math.round((response.main.temp - 272.15) * 10) / 10,
+                degrees: Math.round((response.main.temp - 273.15) * 10) / 10,
                 humidity: response.main.humidity,
                 wind: Math.round(response.wind.speed * 3.6 * 10) / 10,
                 sunrise: response.sys.sunrise,
@@ -57,20 +62,7 @@ export class AppController {
                 backgroundColor,
             };
         } catch {
-            console.error('Weather request failed');
-            return {
-                name: '',
-                country: '',
-                img: '',
-                description: '',
-                degrees: 0,
-                humidity: 0,
-                wind: 0,
-                sunrise: 0,
-                sunset: 0,
-                lastUpdate: Date.now(),
-                backgroundColor: 'black',
-            };
+            throw new ServiceUnavailableException('Weather data is unavailable');
         }
     }
 }

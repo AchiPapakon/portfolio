@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, MaxLength, MinLength } from 'class-validator';
+import { IsByteLength, IsEmail, IsOptional, MaxLength, MinLength } from 'class-validator';
 
 export class UpdateUserDto {
     @IsOptional()
@@ -16,6 +16,7 @@ export class UpdateUserDto {
 
     @IsOptional()
     @MinLength(6, { message: 'Password must be at least 6 characters' })
-    @MaxLength(255, { message: 'Password can be at most 255 characters' })
+    @MaxLength(50, { message: 'Password can be at most 50 characters' })
+    @IsByteLength(0, 72, { message: 'Password must fit within 72 bytes for bcrypt' })
     password?: string;
 }

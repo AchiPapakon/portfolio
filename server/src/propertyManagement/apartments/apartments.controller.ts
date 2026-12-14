@@ -8,13 +8,12 @@ import {
     Put,
     UseGuards,
     Req,
-    UnauthorizedException,
+    ForbiddenException,
     NotFoundException,
 } from '@nestjs/common';
 import { ApartmentService } from './apartments.service';
 import { Apartment } from './apartment.entity';
-import { CreateApartmentDto, CreateApartmentSelfDto } from './dto/create-apartment.dto';
-import { UpdateApartmentDto } from './dto/update-apartment.dto';
+import { CreateApartmentSelfDto } from './dto/create-apartment.dto';
 import { AuthGuard, Roles } from '../../auth/auth.guard';
 import { Request } from 'express';
 import { JwtPayload } from '../../auth/interfaces';
@@ -38,26 +37,15 @@ export class ApartmentsController {
     @UseGuards(AuthGuard)
     @Roles('admin')
     @Get(':id')
-    findOne(@Param('id') id: string, @Req() request: Request): Promise<Apartment | null> {
-        const user = request['user'] as JwtPayload;
-        console.log(`User ${user.email} is accessing apartment ${id}`);
+    findOne(@Param('id') id: string): Promise<Apartment | null> {
         return this.apartmentService.findOne(Number(id));
     }
 
     @UseGuards(AuthGuard)
     @Post()
-    create(@Body() body: CreateApartmentSelfDto | CreateApartmentDto, @Req() request: Request): Promise<Apartment> {
+    create(@Body() body: CreateApartmentSelfDto, @Req() request: Request): Promise<Apartment> {
         const user = request['user'] as JwtPayload;
-
-        const payload = body as CreateApartmentDto;
-
-        if ('userId' in body && body.userId !== user.id && user.role !== 'admin') {
-            throw new UnauthorizedException('You are now allowed to create an apartment for another user.');
-        }
-
-        payload.userId = user.id;
-
-        return this.apartmentService.create(payload);
+        return this.apartmentService.create({ ...body, userId: user.id });
     }
 
     @UseGuards(AuthGuard)
@@ -76,13 +64,10 @@ export class ApartmentsController {
         }
 
         if (apartment.userId !== user.id && user.role !== 'admin') {
-            throw new UnauthorizedException('You are not allowed to update this apartment.');
+            throw new ForbiddenException('You are not allowed to update this apartment.');
         }
 
-        const payload = body as UpdateApartmentDto;
-        payload.userId = apartment.userId;
-
-        return this.apartmentService.update(Number(id), payload);
+        return this.apartmentService.update(Number(id), { ...body, userId: apartment.userId });
     }
 
     @UseGuards(AuthGuard)
@@ -97,7 +82,7 @@ export class ApartmentsController {
         }
 
         if (apartment.userId !== user.id && user.role !== 'admin') {
-            throw new UnauthorizedException('You are not allowed to delete this apartment.');
+            throw new ForbiddenException('You are not allowed to delete this apartment.');
         }
 
         return this.apartmentService.remove(Number(id));

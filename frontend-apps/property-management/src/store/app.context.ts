@@ -2,6 +2,7 @@ import { createContext } from 'react';
 import type { Apartment, User } from '../types';
 
 interface AppContextInterface {
+    clearSession: () => void;
     isAuthenticated: boolean | null;
     setIsAuthenticated: React.Dispatch<React.SetStateAction<boolean | null>>;
     user: User | null;
@@ -11,6 +12,7 @@ interface AppContextInterface {
 }
 
 const AppContext = createContext<AppContextInterface>({
+    clearSession: () => {},
     isAuthenticated: null,
     setIsAuthenticated: () => {},
     user: null,

@@ -30,26 +30,28 @@ export class AuthGuard implements CanActivate {
             throw new UnauthorizedException('Authentication required');
         }
 
+        let payload: JwtPayload;
         try {
             const jwtSecret = this.configService.get<string>('JWT_SECRET');
-            const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+            payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
                 secret: jwtSecret,
+                algorithms: ['HS256'],
             });
-
-            // This will be visible in the route handlers
-            request['user'] = payload;
-
-            // Check if the "Roles" decorator is present
-            const requiredRoles = this.reflector.get<string[]>('roles', context.getHandler());
-
-            if (requiredRoles?.length > 0 && !requiredRoles.includes(payload.role)) {
-                throw new ForbiddenException(`Insufficient permissions: ${payload.role}`);
-            }
-
-            return true;
-        } catch (error) {
-            throw new UnauthorizedException(error instanceof Error ? error.message : 'Invalid token');
+        } catch {
+            throw new UnauthorizedException('Invalid token');
         }
+
+        if (!Number.isSafeInteger(payload.id) || payload.id <= 0) {
+            throw new UnauthorizedException('Invalid token');
+        }
+
+        const requiredRoles = this.reflector.get<string[]>('roles', context.getHandler());
+        if (requiredRoles?.length > 0 && !requiredRoles.includes(payload.role)) {
+            throw new ForbiddenException('Insufficient permissions');
+        }
+
+        request['user'] = payload;
+        return true;
     }
 
     private extractTokenFromCookie(request: Request): string | undefined {

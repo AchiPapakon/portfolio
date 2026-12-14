@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import ShowcaseContainer from '../ShowcaseContainer';
 import { dancingScript } from '../../css/generic';
 import ButtonCalc from './ButtonCalc';
+import calculate from './calculate';
 
 const Calculator = () => {
     const [screen, setScreen] = useState<string>('0');
@@ -28,13 +29,12 @@ const Calculator = () => {
 
             if (value === 'Enter') {
                 if (screen.match(/\d$/)) {
-                    // eslint-disable-next-line no-eval
-                    setScreen(String(eval(String(screen))));
+                    setScreen(String(calculate(screen)));
                 }
                 return;
             }
 
-            if (screen === 'Infinity') {
+            if (['Infinity', '-Infinity', 'NaN'].includes(screen)) {
                 if (value.match(/[0-9]/)) {
                     setScreen(value);
                 } else if (['Delete', 'Backspace'].includes(value)) {
@@ -83,7 +83,7 @@ const Calculator = () => {
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
-            if (event.key.match(/[0-9+\-*.,/]|(Enter)|(Backspace)|(Delete)/)) {
+            if (/^(?:[0-9+\-*.,/]|Enter|Backspace|Delete)$/.test(event.key)) {
                 handleClick(event.key.replace(',', '.'))();
             }
         },

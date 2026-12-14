@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { User } from './user.entity';
 import { CreateUserDto } from './dto/CreateUserDto';
 import { UpdateUserDto } from './dto/UpdateUserDto';
+import getHashedPassword from '../../auth/helpers/getHashedPassword';
 
 @Injectable()
 export class UsersService {
@@ -27,13 +28,21 @@ export class UsersService {
         return this.usersRepository.findOneBy({ email });
     }
 
-    async create(createUserDto: CreateUserDto): Promise<User> {
-        const user = this.usersRepository.create(createUserDto);
-        return this.usersRepository.save(user);
+    async create({ email, firstName, lastName, password }: CreateUserDto): Promise<Omit<User, 'password'>> {
+        const { id } = await this.usersRepository.save({
+            email,
+            firstName,
+            lastName,
+            password: await getHashedPassword(password),
+        });
+        return { id, email, firstName, lastName };
     }
 
-    async update(id: number, updateUserDto: UpdateUserDto): Promise<User | null> {
-        await this.usersRepository.update(id, updateUserDto);
+    async update(id: number, { password, ...details }: UpdateUserDto): Promise<User | null> {
+        await this.usersRepository.update(id, {
+            ...details,
+            ...(password && { password: await getHashedPassword(password) }),
+        });
         return this.findOne(id);
     }
 

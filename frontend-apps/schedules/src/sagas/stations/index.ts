@@ -32,8 +32,9 @@ function* getStationsSaga({ payload: userInput }: PayloadAction<string>) {
     try {
         yield put(setStationsFetching(true));
 
+        const keywords = encodeURIComponent(userInput);
         const fetchResponse: Response = yield fetch(
-            `${import.meta.env.VITE_SCHEDULES_BASE_URL}/media/api/v1/fr/schedules/Search?keywords=${userInput}`
+            `${import.meta.env.VITE_SCHEDULES_BASE_URL}/media/api/v1/fr/schedules/Search?keywords=${keywords}`
         );
 
         const response: SearchResponse = yield fetchResponse.json();
@@ -58,6 +59,7 @@ function* getStationDetailsSaga({ payload: stationId }: PayloadAction<number>, s
         yield put(setStationDetailsFetching(true));
         socket.sendEvent('getStationDepartures', { id: stationId });
     } catch (error) {
+        yield put(setStationDetailsFetching(false));
         console.error('[getStationDetailsSaga]', error);
     }
 }
@@ -71,6 +73,7 @@ function* getNearestStationsSaga(
         yield put(resetStationDetails());
         socket.sendEvent('getNearestStation', { lat, lon });
     } catch (error) {
+        yield put(setStationDetailsFetching(false));
         console.error('[getNearestStationsSaga]', error);
     }
 }

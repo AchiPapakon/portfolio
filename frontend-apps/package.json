@@ -39,8 +39,9 @@
     "scripts": {
         "build:jane-doe": "cd jane-doe && pnpm build",
         "build:portfolio-spa": "cd portfolio-spa && pnpm build",
+        "build:property-management": "cd property-management && pnpm build",
         "build:schedules": "cd schedules && pnpm build",
-        "build:production": "concurrently \"pnpm build:jane-doe\" \"pnpm build:portfolio-spa\" \"pnpm build:schedules\""
+        "build:production": "concurrently \"pnpm build:jane-doe\" \"pnpm build:portfolio-spa\" \"pnpm build:property-management\" \"pnpm build:schedules\""
     },
     "engines": {
         "node": "=22"

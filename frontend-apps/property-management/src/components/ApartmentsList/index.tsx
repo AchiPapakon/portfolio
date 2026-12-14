@@ -1,20 +1,32 @@
 import { Box, Grid, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { useContext, useEffect } from 'react';
+import { isAxiosError } from 'axios';
 import { getApartments } from '../../api';
 import AppContext from '../../store/app.context';
 import ModifyApartment from './ModifyApartment';
 
 const ApartmentsList = () => {
-    const { apartments, setApartments } = useContext(AppContext);
+    const { apartments, setApartments, clearSession } = useContext(AppContext);
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchApartments = async () => {
-            const newApartments = await getApartments();
-            setApartments(newApartments);
+            try {
+                const newApartments = await getApartments(controller.signal);
+                if (!controller.signal.aborted) setApartments(newApartments);
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                if (isAxiosError(error) && error.response?.status === 401) {
+                    clearSession();
+                } else {
+                    console.error('Failed to load apartments.');
+                }
+            }
         };
 
         fetchApartments();
-    }, [setApartments]);
+        return () => controller.abort();
+    }, [clearSession, setApartments]);
 
     return (
         <Paper sx={{ width: '100%', mx: 'auto', p: 2, overflowX: 'auto' }}>

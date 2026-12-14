@@ -10,26 +10,30 @@ interface PrivateRouteProps {
 }
 
 const PrivateRoute = ({ children, reverse = false }: PrivateRouteProps) => {
-    const { isAuthenticated, setIsAuthenticated, setUser } = useContext(AppContext);
+    const { clearSession, isAuthenticated, setIsAuthenticated, setUser } = useContext(AppContext);
 
     useEffect(() => {
+        let active = true;
         const checkAuthStatus = async () => {
-            try {
-                const user = await checkAuth();
-                if (user) {
-                    setIsAuthenticated(true);
-                    setUser(user);
-                }
-            } catch (error) {
-                console.error('Error checking auth status:', error);
-                setIsAuthenticated(false);
+            const user = await checkAuth().catch(() => null);
+            if (!active) return;
+
+            if (user) {
+                setIsAuthenticated(true);
+                setUser(user);
+            } else {
+                clearSession();
             }
         };
 
-        if (!isAuthenticated) {
+        if (isAuthenticated === null) {
             checkAuthStatus();
         }
-    }, [isAuthenticated, setIsAuthenticated, children, setUser]);
+
+        return () => {
+            active = false;
+        };
+    }, [clearSession, isAuthenticated, setIsAuthenticated, setUser]);
 
     if (isAuthenticated === null) {
         return <CircularProgress />;

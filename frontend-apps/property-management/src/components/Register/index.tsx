@@ -33,7 +33,6 @@ const Register = () => {
 
                 navigate(`${import.meta.env.VITE_ROUTE_PATH}/`);
             } catch (error) {
-                console.error('Registration failed:', error);
                 openSnackbar(
                     isAxiosError(error) ? error?.response?.data.message : 'Registration failed. Please try again.',
                     'error'

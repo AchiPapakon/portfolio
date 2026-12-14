@@ -5,7 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { User } from '../propertyManagement/users/user.entity';
 import { Repository } from 'typeorm';
 import getHashedPassword from './helpers/getHashedPassword';
-import { CreateUserDto } from 'src/propertyManagement/users/dto/CreateUserDto';
+import { UpdateUserDto } from '../propertyManagement/users/dto/UpdateUserDto';
 
 @Injectable()
 export class AuthService {
@@ -50,7 +50,10 @@ export class AuthService {
     }
 
     async login(email: string, password: string) {
-        const user = await this.usersRepository.findOneBy({ email });
+        const user = await this.usersRepository.findOne({
+            where: { email },
+            select: { id: true, firstName: true, lastName: true, password: true },
+        });
         const errorMessage = 'Wrong username or password';
 
         if (!user) {
@@ -77,7 +80,7 @@ export class AuthService {
         };
     }
 
-    async updateSelf(id: number, { firstName, lastName, email, password }: Partial<CreateUserDto>) {
+    async updateSelf(id: number, { firstName, lastName, email, password }: UpdateUserDto) {
         const user = await this.usersRepository.findOneBy({ id });
 
         if (!user) {

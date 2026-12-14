@@ -117,7 +117,6 @@ const ModifyApartment = ({ mode, apartment }: EditApartmentPopupProps) => {
                 );
                 setEditDialogOpen(false);
             } catch (error) {
-                console.error('Failed to update apartment:', error);
                 openSnackbar(
                     isAxiosError(error) ? error?.response?.data.message : 'Failed to update apartment.',
                     'error'
@@ -134,7 +133,6 @@ const ModifyApartment = ({ mode, apartment }: EditApartmentPopupProps) => {
 
                 openSnackbar('Apartment created successfully', 'success');
             } catch (error) {
-                console.error('Failed to create apartment:', error);
                 openSnackbar(
                     isAxiosError(error) ? error?.response?.data.message : 'Failed to create apartment.',
                     'error'
@@ -157,7 +155,6 @@ const ModifyApartment = ({ mode, apartment }: EditApartmentPopupProps) => {
             openSnackbar('Apartment deleted successfully', 'success');
             setDeleteDialogOpen(false);
         } catch (error) {
-            console.error('Failed to delete apartment:', error);
             openSnackbar(
                 isAxiosError(error) ? error?.response?.data.message : 'Delete failed. Please try again.',
                 'error'

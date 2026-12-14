@@ -28,7 +28,6 @@ const Login = () => {
 
                 navigate(`${import.meta.env.VITE_ROUTE_PATH}/`);
             } catch (error) {
-                console.error('Login failed:', error);
                 openSnackbar(
                     isAxiosError(error)
                         ? (error.response?.data.message ?? error.message)

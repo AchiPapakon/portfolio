@@ -41,7 +41,6 @@ const Settings = () => {
                 setCheckPassword(false);
                 setPassword('');
             } catch (error) {
-                console.error('Update failed:', error);
                 openSnackbar(
                     isAxiosError(error) ? error?.response?.data.message : 'Update failed. Please try again.',
                     'error'

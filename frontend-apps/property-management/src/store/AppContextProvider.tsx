@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import AppContext from './app.context';
 import type { Apartment, User } from '../types';
 
@@ -11,9 +11,15 @@ const AppContextProvider = ({ children }: AppContextProviderProps) => {
     const [user, setUser] = useState<User | null>(null);
     const [apartments, setApartments] = useState<Apartment[]>([]);
 
+    const clearSession = useCallback(() => {
+        setIsAuthenticated(false);
+        setUser(null);
+        setApartments([]);
+    }, []);
+
     const value = useMemo(
-        () => ({ isAuthenticated, setIsAuthenticated, user, setUser, apartments, setApartments }),
-        [isAuthenticated, user, apartments]
+        () => ({ clearSession, isAuthenticated, setIsAuthenticated, user, setUser, apartments, setApartments }),
+        [clearSession, isAuthenticated, user, apartments]
     );
 
     return <AppContext value={value}>{children}</AppContext>;

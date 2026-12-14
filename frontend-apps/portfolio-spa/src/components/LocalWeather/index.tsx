@@ -34,20 +34,19 @@ const LocalWeather = () => {
         const handleSuccess = async ({ coords }: GeolocationPosition) => {
             setIsFetching(true);
 
-            const response: Response = await fetch(
-                `${import.meta.env.VITE_REMOTE_HOST}/api/local-weather?lat=${coords.latitude}&lon=${coords.longitude}`
-            );
-
-            if (!response.ok) {
-                throw new Error(`Response status: ${response.status}. Response: ${JSON.stringify(response)}`);
+            try {
+                const response = await fetch(
+                    `${import.meta.env.VITE_REMOTE_HOST}/api/local-weather?lat=${coords.latitude}&lon=${coords.longitude}`
+                );
+                if (!response.ok) throw new Error('Weather request failed');
+                const json: LocalWeatherResponse = await response.json();
+                setInfo(json);
+                setError('');
+            } catch {
+                setError('Weather data is unavailable. Please try again later.');
+            } finally {
+                setIsFetching(false);
             }
-
-            const json: LocalWeatherResponse = await response.json();
-
-            setInfo(json);
-
-            setError('');
-            setIsFetching(false);
         };
 
         const handleError = ({ code }: GeolocationPositionError) => {

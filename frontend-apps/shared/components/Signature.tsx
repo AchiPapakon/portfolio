@@ -13,7 +13,7 @@ const Signature = ({ underlineColor, linkColor }: SignatureProps) => (
             <Typography
                 component="a"
                 fontWeight={700}
-                href="https://www.achipapakon.com"
+                href="https://achipapakon.com"
                 target="_blank"
                 rel="noopener"
                 sx={whiteUnderlineSx({ underlineColor, color: linkColor })}

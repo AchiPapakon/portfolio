@@ -5,7 +5,7 @@ import { CreateUserDto } from './dto/CreateUserDto';
 import { UpdateUserDto } from './dto/UpdateUserDto';
 import { ApartmentService } from '../apartments/apartments.service';
 import { Apartment } from '../apartments/apartment.entity';
-import { AuthGuard, Roles } from 'src/auth/auth.guard';
+import { AuthGuard, Roles } from '../../auth/auth.guard';
 
 @Controller('users')
 export class UsersController {
@@ -31,7 +31,7 @@ export class UsersController {
     @UseGuards(AuthGuard)
     @Roles('admin')
     @Post()
-    create(@Body() createUserDto: CreateUserDto): Promise<User> {
+    create(@Body() createUserDto: CreateUserDto): Promise<Omit<User, 'password'>> {
         return this.usersService.create(createUserDto);
     }
 
