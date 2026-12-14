@@ -32,7 +32,6 @@ export class UsersController {
     @Roles('admin')
     @Post()
     create(@Body() createUserDto: CreateUserDto): Promise<User> {
-        console.log('POST /users', createUserDto);
         return this.usersService.create(createUserDto);
     }
 

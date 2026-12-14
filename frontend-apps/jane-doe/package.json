@@ -10,7 +10,7 @@
         "preview": "vite preview"
     },
     "dependencies": {
-        "@fontsource/nunito": "^5.2.6",
+        "@fontsource/nunito": "^5.3.1",
         "shared": "link:..\\shared"
     }
 }

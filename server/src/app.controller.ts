@@ -7,8 +7,13 @@ export class AppController {
     @Get('/api/local-weather')
     async getLocalWeather(@Query('lat') lat: number, @Query('lon') lon: number): Promise<LocalWeatherResponse> {
         try {
+            const apiKey = process.env.OPENWEATHER_API_KEY;
+            if (!apiKey) {
+                throw new Error('OPENWEATHER_API_KEY is missing');
+            }
+
             const response: WeatherResponse = (await singleFetch.get(
-                `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=5677fc3d8285d75415ac8fbd8b866bdb`,
+                `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${encodeURIComponent(apiKey)}`,
             )) as WeatherResponse;
 
             const dateNow = new Date();
@@ -51,8 +56,8 @@ export class AppController {
                 lastUpdate: response.dt * 1000,
                 backgroundColor,
             };
-        } catch (error) {
-            console.error('Error on /api/local-weather', error);
+        } catch {
+            console.error('Weather request failed');
             return {
                 name: '',
                 country: '',

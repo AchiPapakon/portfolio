@@ -5,7 +5,14 @@
 **/dist
 **/.pnpm-store
 
-.env*
+**/.env*
+# These contain the public routing settings embedded by Vite.
+!frontend-apps/*/.env
+**/*.sql*
+**/*.pem
+**/*.key
+**/*.tsbuildinfo
+nginx.conf
 Dockerfile
 /mysql
 /certbot

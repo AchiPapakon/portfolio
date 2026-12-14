@@ -23,7 +23,7 @@ import { join } from 'path';
             password: process.env.MYSQL_PASSWORD,
             database: process.env.MYSQL_DATABASE,
             autoLoadEntities: true,
-            synchronize: true, // TODO: false for production
+            synchronize: process.env.NODE_ENV === 'development',
         }),
         // Jane Doe application
         ServeStaticModule.forRoot({

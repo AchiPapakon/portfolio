@@ -17,6 +17,7 @@ dist-ssr
 *.local
 /mysql
 /certbot
+/mysql_backup_*.sql*
 
 # Editor directories and files
 .vscode/*

@@ -27,7 +27,7 @@ class SingleFetch {
     constructor() {
         this.garbageCollector = setInterval(() => {
             Object.entries(this.dict).forEach(([key, value]) => {
-                if (value.lastFetch < Date.now() - 60_000) {
+                if (!value.fetchingPromise && value.lastFetch < Date.now() - 60_000) {
                     delete this.dict[key];
                 }
             });
@@ -35,26 +35,18 @@ class SingleFetch {
     }
 
     async handleCall(url: string): Promise<Response> {
-        // eslint-disable-next-line @typescript-eslint/no-misused-promises, no-async-promise-executor
-        return new Promise(async (resolve) => {
-            try {
-                const dateNow = Date.now();
-                const res = await fetch(url);
-
-                if (!res.ok) {
-                    throw new Error(`Response status: ${res.status}. Response: ${JSON.stringify(res)}`);
-                }
-
-                console.log('new fetch.', url, this.dict[url].lastFetch, dateNow, this.dict[url].lastFetch - dateNow);
-                this.dict[url].lastFetch = dateNow;
-
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-                const json: Response = await res.json();
-                resolve(json);
-            } catch (error) {
-                console.error(error);
+        try {
+            const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+            if (!response.ok) {
+                throw new Error('Unexpected response status');
             }
-        });
+            const data = (await response.json()) as Response;
+            this.dict[url].lastFetch = Date.now();
+            return data;
+        } catch {
+            // Request URLs may include API keys. Do not log them or propagate fetch errors.
+            throw new Error('Remote request failed');
+        }
     }
 
     async get(url: string): Promise<Response> {

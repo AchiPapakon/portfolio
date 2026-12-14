@@ -56,7 +56,7 @@ const App = () => {
         undefined
     );
 
-    const timer = useRef<NodeJS.Timeout>(undefined);
+    const timer = useRef<ReturnType<typeof setInterval>>(undefined);
 
     const handleAutocompleteSelect = (_: React.SyntheticEvent<Element, Event>, value: ListSuggestion | null) => {
         if (value) {

@@ -1,46 +1,45 @@
-FROM node:22
-# maybe use node:22-alpine or node:22-slim
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
+FROM node:22.24.0-bookworm-slim AS build
 ENV CI=true
-RUN corepack enable
-
-# FRONTEND LAYER
-COPY ./frontend-apps/package.json /app/frontend-apps/package.json
-COPY ./frontend-apps/pnpm-lock.yaml /app/frontend-apps/pnpm-lock.yaml
-COPY ./frontend-apps/pnpm-workspace.yaml /app/frontend-apps/pnpm-workspace.yaml
-
-# jane-doe layer
-COPY ./frontend-apps/jane-doe/package.json /app/frontend-apps/jane-doe/package.json
-
-# portfolio-spa layer
-COPY ./frontend-apps/portfolio-spa/package.json /app/frontend-apps/portfolio-spa/package.json
-
-# portfolio-management layer
-COPY ./frontend-apps/property-management/package.json /app/frontend-apps/property-management/package.json
-
-# schedules layer
-COPY ./frontend-apps/schedules/package.json /app/frontend-apps/schedules/package.json
+RUN npm install --global --ignore-scripts --no-audit --no-fund pnpm@10.34.10
 
 WORKDIR /app/frontend-apps
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+COPY frontend-apps/package.json frontend-apps/pnpm-lock.yaml frontend-apps/pnpm-workspace.yaml ./
+COPY frontend-apps/jane-doe/package.json ./jane-doe/
+COPY frontend-apps/portfolio-spa/package.json ./portfolio-spa/
+COPY frontend-apps/property-management/package.json ./property-management/
+COPY frontend-apps/schedules/package.json ./schedules/
+COPY frontend-apps/shared/package.json ./shared/
+RUN --mount=type=cache,id=portfolio-pnpm,target=/pnpm/store \
+    pnpm install --store-dir=/pnpm/store --frozen-lockfile --ignore-scripts
 
-# BACKEND LAYER
-WORKDIR /
-COPY ./server/package.json /app/server/package.json
-COPY ./server/pnpm-lock.yaml /app/server/pnpm-lock.yaml
 WORKDIR /app/server
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+COPY server/package.json server/pnpm-lock.yaml ./
+RUN --mount=type=cache,id=portfolio-pnpm,target=/pnpm/store \
+    pnpm install --store-dir=/pnpm/store --frozen-lockfile --ignore-scripts
 
-# BUILD frontend and backend
-WORKDIR /
-COPY . /app
-WORKDIR /app/frontend-apps
-RUN pnpm run -r build
-WORKDIR /app/server
+# Build one SPA at a time to keep memory usage down on the droplet.
+COPY types /app/types
+COPY frontend-apps /app/frontend-apps
+RUN pnpm --dir /app/frontend-apps -r --workspace-concurrency=1 run build
+COPY server/tsconfig*.json server/nest-cli.json ./
+COPY server/src ./src
 RUN pnpm run build
 
-EXPOSE 3000
-EXPOSE 3001
+FROM build AS production-deps
+WORKDIR /prod
+COPY server/package.json server/pnpm-lock.yaml ./
+RUN --mount=type=cache,id=portfolio-pnpm,target=/pnpm/store \
+    pnpm install --store-dir=/pnpm/store --prod --frozen-lockfile --ignore-scripts
 
-CMD ["pnpm", "start:prod"]
+FROM node:22.24.0-bookworm-slim
+ENV NODE_ENV=production
+WORKDIR /app/server
+COPY --from=production-deps /prod/node_modules ./node_modules
+COPY --from=build /app/server/dist ./dist
+COPY --from=build /app/frontend-apps/jane-doe/dist /app/frontend-apps/jane-doe/dist
+COPY --from=build /app/frontend-apps/portfolio-spa/dist /app/frontend-apps/portfolio-spa/dist
+COPY --from=build /app/frontend-apps/property-management/dist /app/frontend-apps/property-management/dist
+COPY --from=build /app/frontend-apps/schedules/dist /app/frontend-apps/schedules/dist
+USER node
+EXPOSE 3000 3001
+CMD ["node", "dist/server/src/main.js"]
